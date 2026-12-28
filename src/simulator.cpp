@@ -209,7 +209,7 @@ void Simulator::initializeSynthesizer() {
     synthParams.inputChannelCount = m_engine->getAudioChannelCount();
     synthParams.inputSampleRate = static_cast<float>(getSimulationFrequency());
     m_synthesizer.initialize(synthParams);
-    if (m_engine->isDiesel()) {
+    if (m_engine->hasBlockChannel()) {
         m_synthesizer.initializeBlockChannel(m_engine->getExhaustSystemCount());
     }
 }

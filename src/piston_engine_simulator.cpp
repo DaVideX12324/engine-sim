@@ -405,7 +405,7 @@ void PistonEngineSimulator::writeToSynthesizer() {
             * (1 / (exhaustLength * exhaustLength));
     }
 
-    if (m_engine->isDiesel()) {
+    if (m_engine->hasBlockChannel()) {
         double knock = 0.0;
         for (int i = 0; i < cylinderCount; ++i) {
             knock += m_engine->getChamber(i)->getPressureRate() / units::pressure(1.0, units::bar) * (0.001 * units::sec);

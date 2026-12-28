@@ -45,8 +45,11 @@ class Engine : public Part {
             double initialNoise;
             double initialJitter;
 
-            // Its cylinders have no spark and its block knocks, which gets its own audio channel
+            // Its cylinders have no spark
             bool diesel = false;
+
+            // The noise of the block gets its own audio channel, also in an engine with spark plugs. A diesel always has it.
+            bool blockChannel = false;
             double knockVolume = 1.0;
         };
 
@@ -111,8 +114,9 @@ class Engine : public Part {
         double getInitialNoise() const { return m_initialNoise; }
         double getInitialJitter() const { return m_initialJitter; }
         bool isDiesel() const { return m_diesel; }
+        bool hasBlockChannel() const { return m_diesel || m_blockChannel; }
         double getKnockVolume() const { return m_knockVolume; }
-        int getAudioChannelCount() const { return m_exhaustSystemCount + (m_diesel ? 1 : 0); }
+        int getAudioChannelCount() const { return m_exhaustSystemCount + (hasBlockChannel() ? 1 : 0); }
 
         // Fuel of a diesel engine, 0 to 1
         void setRack(double rack);
@@ -146,6 +150,7 @@ class Engine : public Part {
         double m_initialNoise;
         double m_initialJitter;
         bool m_diesel = false;
+        bool m_blockChannel = false;
         double m_knockVolume = 1.0;
 
         ExhaustSystem *m_exhaustSystems;

@@ -71,6 +71,7 @@ void Engine::initialize(const Parameters &params) {
     m_initialSimulationFrequency = params.initialSimulationFrequency;
     m_initialJitter = params.initialJitter;
     m_diesel = params.diesel;
+    m_blockChannel = params.blockChannel;
     m_knockVolume = params.knockVolume;
     m_initialNoise = params.initialNoise;
 
