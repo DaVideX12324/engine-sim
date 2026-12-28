@@ -44,6 +44,10 @@ class Engine : public Part {
             double initialHighFrequencyGain;
             double initialNoise;
             double initialJitter;
+
+            // Its cylinders have no spark and its block knocks, which gets its own audio channel
+            bool diesel = false;
+            double knockVolume = 1.0;
         };
 
     public:
@@ -106,6 +110,12 @@ class Engine : public Part {
         double getInitialHighFrequencyGain() const { return m_initialHighFrequencyGain; }
         double getInitialNoise() const { return m_initialNoise; }
         double getInitialJitter() const { return m_initialJitter; }
+        bool isDiesel() const { return m_diesel; }
+        double getKnockVolume() const { return m_knockVolume; }
+        int getAudioChannelCount() const { return m_exhaustSystemCount + (m_diesel ? 1 : 0); }
+
+        // Fuel of a diesel engine, 0 to 1
+        void setRack(double rack);
 
         virtual Simulator *createSimulator(Vehicle *vehicle, Transmission *transmission);
 
@@ -135,6 +145,8 @@ class Engine : public Part {
         double m_initialHighFrequencyGain;
         double m_initialNoise;
         double m_initialJitter;
+        bool m_diesel = false;
+        double m_knockVolume = 1.0;
 
         ExhaustSystem *m_exhaustSystems;
         int m_exhaustSystemCount;

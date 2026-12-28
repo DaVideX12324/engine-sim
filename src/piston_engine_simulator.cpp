@@ -223,12 +223,12 @@ void PistonEngineSimulator::placeAndInitialize() {
             + exhaust->getLength();
         const double speedOfSound = 343.0 * units::m / units::sec;
         const double delay = exhaustLength / speedOfSound;
-        m_delayFilters[i].initialize(delay, 10000.0);
+        m_delayFilters[i].initialize(delay, m_engine->getSimulationFrequency());
     }
 
     m_engine->getIgnitionModule()->reset();
 
-    m_exhaustFlowStagingBuffer = new double[m_engine->getExhaustSystemCount()];
+    m_exhaustFlowStagingBuffer = new double[m_engine->getAudioChannelCount()];
 }
 
 void PistonEngineSimulator::placeCylinder(int i) {
@@ -376,8 +376,6 @@ void PistonEngineSimulator::writeToSynthesizer() {
     const double attenuation = std::min(std::abs(filteredEngineSpeed()), 40.0) / 40.0;
     const double attenuation_3 = attenuation * attenuation * attenuation;
 
-    static double lastValveLift[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-
     const double timestep = getTimestep();
     const int cylinderCount = m_engine->getCylinderCount();
     for (int i = 0; i < cylinderCount; ++i) {
@@ -397,8 +395,6 @@ void PistonEngineSimulator::writeToSynthesizer() {
                 + 0.1 * chamber->m_exhaustRunnerAndPrimary.dynamicPressure(1.0, 0.0)
                 + 0.1 * chamber->m_exhaustRunnerAndPrimary.dynamicPressure(-1.0, 0.0));
 
-        lastValveLift[i] = head->exhaustValveLift(piston->getCylinderIndex());
-
         const double delayedExhaustPulse =
             m_delayFilters[i].fast_f(exhaustFlow);
 
@@ -407,6 +403,15 @@ void PistonEngineSimulator::writeToSynthesizer() {
             head->getSoundAttenuation(piston->getCylinderIndex())
             * (exhaustSystem->getAudioVolume() * delayedExhaustPulse / cylinderCount)
             * (1 / (exhaustLength * exhaustLength));
+    }
+
+    if (m_engine->isDiesel()) {
+        double knock = 0.0;
+        for (int i = 0; i < cylinderCount; ++i) {
+            knock += m_engine->getChamber(i)->getPressureRate() / units::pressure(1.0, units::bar) * (0.001 * units::sec);
+        }
+
+        m_exhaustFlowStagingBuffer[exhaustSystemCount] = attenuation_3 * m_engine->getKnockVolume() * knock / cylinderCount;
     }
 
     synthesizer().writeInput(m_exhaustFlowStagingBuffer);

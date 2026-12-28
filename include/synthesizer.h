@@ -52,6 +52,9 @@ class Synthesizer {
             ButterworthLowPassFilter<float> airNoiseLowPass;
             LowPassFilter inputDcFilter;
             ButterworthLowPassFilter<double> antialiasing;
+
+            // The knock of the block goes without the noise of the exhaust gas
+            bool block = false;
         };
 
     public:
@@ -64,6 +67,12 @@ class Synthesizer {
             unsigned int samples,
             float volume,
             int index);
+        // The pressure in the cylinders shakes the block, and the block rings like a heavy piece of metal
+        void initializeBlockChannel(int index);
+
+        // Tones of a channel above this one are lost, 1900 Hz for the exhaust unless changed
+        void setInputCutoffFrequency(int index, float frequency);
+
         void startAudioRenderingThread();
         void endAudioRenderingThread();
         void destroy();

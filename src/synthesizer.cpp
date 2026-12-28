@@ -1,7 +1,6 @@
 #include "../include/synthesizer.h"
 
 #include "../include/utilities.h"
-#include "../include/delta.h"
 
 #include <cassert>
 #include <cmath>
@@ -102,6 +101,31 @@ void Synthesizer::initializeImpulseResponse(
         m_filters[index].convolution.getImpulseResponse()[i] =
             volume * impulseResponse[i] / INT16_MAX;
     }
+}
+
+void Synthesizer::initializeBlockChannel(int index) {
+    // Tone, loudness and fading time of the walls of a big engine
+    constexpr double Modes[][3] = {
+        { 640, 0.5, 0.0060 }, { 930, 0.8, 0.0050 }, { 1270, 1.0, 0.0042 }, { 1710, 0.9, 0.0034 },
+        { 2240, 0.7, 0.0028 }, { 2890, 0.5, 0.0022 }, { 3700, 0.35, 0.0017 }, { 4800, 0.2, 0.0012 } };
+    constexpr int Samples = 1200;
+
+    m_filters[index].block = true;
+    setInputCutoffFrequency(index, 7000.0f);
+    m_filters[index].convolution.initialize(Samples);
+    for (int i = 0; i < Samples; ++i) {
+        const double t = i / (double)m_audioSampleRate;
+        double sum = 0.0;
+        for (const auto &mode : Modes) {
+            sum += mode[1] * std::exp(-t / mode[2]) * std::sin(2.0 * 3.14159265358979 * mode[0] * t);
+        }
+
+        m_filters[index].convolution.getImpulseResponse()[i] = static_cast<float>(0.02 * sum);
+    }
+}
+
+void Synthesizer::setInputCutoffFrequency(int index, float frequency) {
+    m_filters[index].antialiasing.setCutoffFrequency(frequency, m_audioSampleRate);
 }
 
 void Synthesizer::startAudioRenderingThread() {
@@ -286,6 +310,12 @@ int16_t Synthesizer::renderAudio(int inputSample) {
     float signal = 0;
     for (int i = 0; i < m_inputChannelCount; ++i) {
         const float r_0 = 2.0 * ((double)rand() / RAND_MAX) - 1.0;
+
+        if (m_filters[i].block) {
+            const float knock = m_inputChannels[i].transferBuffer[inputSample];
+            signal += m_filters[i].convolution.f(knock - m_filters[i].inputDcFilter.fast_f(knock));
+            continue;
+        }
 
         const float jitteredSample =
             m_filters[i].jitterFilter.fast_f(m_inputChannels[i].transferBuffer[inputSample]);

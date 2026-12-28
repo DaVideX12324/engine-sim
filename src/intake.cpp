@@ -50,6 +50,7 @@ void Intake::initialize(Parameters &params) {
     m_runnerLength = params.RunnerLength;
     m_crossSectionArea = params.CrossSectionArea;
     m_velocityDecay = params.VelocityDecay;
+    m_airOnly = params.AirOnly;
     m_runnerFlowRate = params.RunnerFlowRate;
 }
 
@@ -66,6 +67,11 @@ void Intake::process(double dt) {
     fuelAirMix.p_fuel = 1 - p_air;
     fuelAirMix.p_inert = p_air * 0.75;
     fuelAirMix.p_o2 = p_air * 0.25;
+    if (m_airOnly) {
+        fuelAirMix.p_fuel = 0.0;
+        fuelAirMix.p_inert = 0.79;
+        fuelAirMix.p_o2 = 0.21;
+    }
 
     const double idle_afr = 2.0;
     const double p_idle_air = idle_afr / (1 + idle_afr);

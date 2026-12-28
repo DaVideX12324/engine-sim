@@ -34,6 +34,9 @@ class Intake : public Part {
 
             // Velocity decay factor
             double VelocityDecay = 0.5;
+
+            // A diesel engine breathes only air, the fuel is injected into the cylinder
+            bool AirOnly = false;
         };
 
     public:
@@ -64,6 +67,7 @@ class Intake : public Part {
         double m_idleFlowK;
         double m_runnerFlowRate;
         double m_molecularAfr;
+        bool m_airOnly = false;
         double m_idleThrottlePlatePosition;
         double m_runnerLength;
         double m_velocityDecay;

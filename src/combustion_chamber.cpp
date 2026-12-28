@@ -49,6 +49,7 @@ void CombustionChamber::initialize(const Parameters &params) {
     m_head = params.Head;
     m_fuel = params.Fuel;
     m_crankcasePressure = params.CrankcasePressure;
+    m_diesel = params.Diesel;
     m_meanPistonSpeedToTurbulence = params.MeanPistonSpeedToTurbulence;
 
     m_pistonSpeed = new double[StateSamples];
@@ -167,6 +168,11 @@ bool CombustionChamber::popLitLastFrame() {
 }
 
 void CombustionChamber::ignite() {
+    if (m_diesel.enabled) {
+        inject();
+        return;
+    }
+
     if (!m_lit) {
         if (m_system.mix().p_fuel == 0) return;
 
@@ -227,6 +233,10 @@ void CombustionChamber::update(double dt) {
     m_system.setVolume(getVolume());
 
     updateCycleStates();
+
+    const double pressure = m_system.pressure();
+    m_pressureRate = (m_lastPressure > 0.0) ? (pressure - m_lastPressure) / dt : 0.0;
+    m_lastPressure = pressure;
 
     m_intakeFlowRate = m_head->intakeFlowRate(m_piston->getCylinderIndex());
     m_exhaustFlowRate = m_head->exhaustFlowRate(m_piston->getCylinderIndex());
@@ -304,6 +314,11 @@ void CombustionChamber::flow(double dt) {
     m_system.updateVelocity(dt, 0.5);
     m_exhaustRunnerAndPrimary.updateVelocity(dt, exhaust->getVelocityDecay());
 
+    if (m_diesel.enabled) {
+        burnDiesel(dt);
+        return;
+    }
+
     if (std::abs(intakeFlow) > 1E-9 && m_lit) {
         m_lit = false;
     }
@@ -351,6 +366,74 @@ void CombustionChamber::flow(double dt) {
         }
 
         m_flameEvent.lastVolume = volume;
+    }
+}
+
+void CombustionChamber::inject() {
+    const double speed = std::abs(m_engine->getOutputCrankshaft()->m_body.v_theta);
+    if (m_injection.active || m_rack <= 0.0 || speed < units::rpm(50)) return;
+
+    const double random = 2.0 * ((double)rand() / RAND_MAX) - 1.0;
+    const double fuel = m_rack * m_diesel.maxFuel * (1.0 + m_diesel.injectionRandomness * random) / m_fuel->getMolecularMass();
+
+    m_injection = InjectionEvent();
+    m_injection.active = true;
+    m_injection.fuelLeft = fuel;
+    m_injection.delayScale = 1.0 + m_diesel.ignitionRandomness * (2.0 * ((double)rand() / RAND_MAX) - 1.0);
+    m_injection.burnScale = std::pow(4.0, m_diesel.ignitionRandomness * (2.0 * ((double)rand() / RAND_MAX) - 1.0));
+    // The pump always pushes the fuel at the same rate, less fuel only ends the injection sooner
+    m_injection.injectionRate = m_diesel.maxFuel / m_fuel->getMolecularMass() * speed / m_diesel.injectionDuration;
+    m_litLastFrame = true;
+}
+
+void CombustionChamber::burnDiesel(double dt) {
+    if (!m_injection.active) return;
+
+    const double injected = std::fmin(m_injection.injectionRate * dt, m_injection.fuelLeft);
+    m_injection.fuelLeft -= injected;
+    m_injection.liquid += injected;
+
+    // The spray turns into vapour that is mixed with the air. A faster engine also stirs the air more.
+    const double speed = std::abs(m_engine->getOutputCrankshaft()->m_body.v_theta);
+    const double mixingTime = m_diesel.mixingTime * std::sqrt(units::rpm(1000) / std::fmax(speed, units::rpm(100)));
+    const double mixed = m_injection.liquid * (1.0 - std::exp(-dt / mixingTime));
+    m_injection.liquid -= mixed;
+    m_injection.vapour += mixed;
+    if (mixed > 0.0) {
+        GasSystem::Mix vapour;
+        vapour.p_fuel = 1.0;
+        vapour.p_inert = 0.0;
+        vapour.p_o2 = 0.0;
+        m_system.gainN(mixed, GasSystem::kineticEnergyPerMol(units::celcius(60.0), m_system.degreesOfFreedom()), vapour);
+    }
+
+    if (!m_injection.ignited) {
+        // Ignition delay of diesel fuel after Wolfer: shorter in hotter and denser air
+        const double pressure = units::convert(m_system.pressure(), units::bar);
+        const double temperature = m_diesel.hottestPlace * m_system.temperature() / units::K;
+        const double delay = 0.00044 * units::sec * std::pow(std::fmax(pressure, 1.0), -1.19) * std::exp(4650.0 / std::fmax(temperature, 300.0));
+        m_injection.delay += dt / (delay * m_injection.delayScale);
+        m_injection.ignited = m_injection.delay >= 1.0;
+        m_lit = m_injection.ignited;
+    }
+
+    if (m_injection.ignited && m_injection.vapour > 0.0) {
+        const double burning = m_injection.vapour * (1.0 - std::exp(-dt / (m_diesel.premixedBurnTime * m_injection.burnScale)));
+        GasSystem::Mix reactants;
+        reactants.p_fuel = burning;
+        reactants.p_o2 = burning * m_fuel->getMolecularAfr();
+        reactants.p_inert = 0.0;
+        const double burned = m_system.react(1.0, reactants) * m_fuel->getMolecularMass();
+        m_system.changeEnergy(burned * m_fuel->getEnergyDensity());
+        m_nBurntFuel += burned;
+        m_injection.vapour -= burning;
+    }
+
+    const double left = m_injection.fuelLeft + m_injection.liquid + m_injection.vapour;
+    const bool valveOpen = m_exhaustFlowRate > 0.0 && std::abs(m_lastTimestepTotalExhaustFlow) > 1E-9 && m_injection.fuelLeft <= 0.0;
+    if (left < 1E-3 * m_diesel.maxFuel / m_fuel->getMolecularMass() || valveOpen) {
+        m_injection.active = false;
+        m_lit = false;
     }
 }
 

@@ -70,6 +70,8 @@ void Engine::initialize(const Parameters &params) {
     m_initialHighFrequencyGain = params.initialHighFrequencyGain;
     m_initialSimulationFrequency = params.initialSimulationFrequency;
     m_initialJitter = params.initialJitter;
+    m_diesel = params.diesel;
+    m_knockVolume = params.knockVolume;
     m_initialNoise = params.initialNoise;
 
     m_crankshafts = new Crankshaft[m_crankshaftCount];
@@ -142,6 +144,12 @@ void Engine::setSpeedControl(double s) {
 
 double Engine::getSpeedControl() {
     return m_throttle->getSpeedControl();
+}
+
+void Engine::setRack(double rack) {
+    for (int i = 0; i < m_cylinderCount; ++i) {
+        m_combustionChambers[i].setRack(rack);
+    }
 }
 
 void Engine::setThrottle(double throttle) {

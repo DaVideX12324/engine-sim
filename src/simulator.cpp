@@ -206,9 +206,12 @@ void Simulator::initializeSynthesizer() {
     synthParams.audioBufferSize = 44100;
     synthParams.audioSampleRate = 44100;
     synthParams.inputBufferSize = 44100;
-    synthParams.inputChannelCount = m_engine->getExhaustSystemCount();
+    synthParams.inputChannelCount = m_engine->getAudioChannelCount();
     synthParams.inputSampleRate = static_cast<float>(getSimulationFrequency());
     m_synthesizer.initialize(synthParams);
+    if (m_engine->isDiesel()) {
+        m_synthesizer.initializeBlockChannel(m_engine->getExhaustSystemCount());
+    }
 }
 
 void Simulator::simulateStep_() {
